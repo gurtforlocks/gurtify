@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1012">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Gurtify</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header><img src="icon-192.png" alt=""><h1>Gurtify</h1></header>
+
+<main>
+  <section id="home" class="view">
+    <form id="searchForm"><input id="q" type="search" placeholder="Search songs and artists" autocomplete="off"></form>
+    <h2 id="homeTitle">Trending on Audius</h2>
+    <ul id="results" class="list"></ul>
+  </section>
+
+  <section id="library" class="view" hidden>
+    <div id="albumList">
+      <h2>Your albums</h2>
+      <div id="albums" class="grid"></div>
+      <h2>Your files</h2>
+      <label class="btn">Add audio files<input id="files" type="file" accept="audio/*" multiple hidden></label>
+      <ul id="fileList" class="list"></ul>
+    </div>
+    <div id="albumView" hidden>
+      <button id="back" class="btn ghost">Back</button>
+      <div id="albumHead"></div>
+      <ul id="albumTracks" class="list"></ul>
+    </div>
+  </section>
+
+  <section id="settings" class="view" hidden>
+    <h2>Import from Spotify</h2>
+    <div class="card">
+      <h3>Option 1: data file (no Premium needed)</h3>
+      <p>Request your <b>Account data</b> at spotify.com/account/privacy. When the zip arrives, pick <code>YourLibrary.json</code> here.</p>
+      <label class="btn">Choose YourLibrary.json<input id="libFile" type="file" accept=".json,application/json" hidden></label>
+    </div>
+    <div class="card">
+      <h3>Option 2: sign in (needs Premium)</h3>
+      <p>At developer.spotify.com/dashboard create an app, tick Web API, and add this Redirect URI:</p>
+      <code id="redirect"></code>
+      <label>Spotify Client ID<input id="spotifyId" autocomplete="off"></label>
+      <button id="spotifyBtn" class="btn">Sign in and import albums</button>
+    </div>
+
+    <h2>Discord status</h2>
+    <div class="card">
+      <p id="discordState">Needs Gurtify running from your computer (see README).</p>
+      <label class="check"><input id="rpcOn" type="checkbox"> Show what I'm listening to</label>
+      <label>Discord Application ID<input id="discordId" inputmode="numeric" autocomplete="off"></label>
+      <label>First word
+        <select id="rpcType">
+          <option value="2">Listening to</option>
+          <option value="0">Playing</option>
+          <option value="3">Watching</option>
+          <option value="5">Competing in</option>
+        </select>
+      </label>
+      <label>Text after it<input id="rpcName" maxlength="128" placeholder="Gurtify"></label>
+      <label class="check"><input id="rpcMins" type="checkbox"> Also show minutes listened today</label>
+      <p class="preview" id="preview"></p>
+    </div>
+
+    <h2>Stats</h2>
+    <div class="card"><p id="stats"></p></div>
+
+    <h2>Audius</h2>
+    <div class="card"><label>API key (only if search stops working)<input id="audiusKey" autocomplete="off"></label></div>
+  </section>
+</main>
+
+<div id="toast" role="status"></div>
+
+<div id="player" hidden>
+  <img id="art" alt="">
+  <div class="meta"><b id="title"></b><span id="artist"></span></div>
+  <div class="controls">
+    <button id="prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+    <button id="play" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path id="playIcon" d="M8 5l11 7-11 7z"/></svg></button>
+    <button id="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5l11 7-11 7z"/></svg></button>
+  </div>
+  <div class="seek"><span id="now">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek"><span id="left">0:00</span></div>
+</div>
+
+<nav>
+  <button data-view="home" class="on">Search</button>
+  <button data-view="library">Library</button>
+  <button data-view="settings">Settings</button>
+</nav>
+
+<audio id="audio" preload="auto"></audio>
+<script src="app.js"></script>
+</body>
+</html>
