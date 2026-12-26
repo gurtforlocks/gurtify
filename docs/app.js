@@ -167,6 +167,20 @@ function showTrack(t) {
 }
 
 // ---------- lock screen ----------
+// In the Android app the phone's controls are drawn natively.
+function nativeState() {
+  const t = queue[index];
+  if (!window.Android || !t) return;
+  const duration = isFinite(audio.duration) ? audio.duration : t.duration || 0;
+  window.Android.update(t.title, t.artist, t.art || '', duration, audio.currentTime || 0, !audio.paused);
+}
+window.gurtifyControl = (action, seconds) => {
+  if (action === 'play') audio.play();
+  else if (action === 'pause') audio.pause();
+  else if (action === 'next') next();
+  else if (action === 'prev') prev();
+  else if (action === 'seek') audio.currentTime = seconds;
+};
 if ('mediaSession' in navigator) {
   const actions = {
     play: () => audio.play(), pause: () => audio.pause(),
@@ -209,6 +223,7 @@ function presence(delay = 600) {
   rpcTimer = setTimeout(sendPresence, delay);
 }
 async function sendPresence() {
+  if (window.Android) return;
   const t = queue[index];
   const on = load('rpcOn', false) && load('discordId', '') && t && !audio.paused && !audio.ended;
   const body = !on ? { clear: true } : {
@@ -236,6 +251,7 @@ function playingState() {
   $('playIcon').setAttribute('d', playing ? 'M7 5h4v14H7zM13 5h4v14h-4z' : 'M8 5l11 7-11 7z');
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
   positionState();
+  nativeState();
   presence();
 }
 audio.onplaying = audio.onpause = audio.onseeked = audio.ondurationchange = playingState;
@@ -447,7 +463,8 @@ for (const id of ['spotifyId', 'discordId', 'rpcName', 'rpcType', 'rpcOn', 'rpcM
   });
 }
 $('redirect').textContent = redirectUri;
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (window.Android) $('discordState').textContent = "Discord status isn't in the Android app yet.";
+if ('serviceWorker' in navigator && !window.Android) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 preview();
 stats();
