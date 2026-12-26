@@ -230,19 +230,34 @@ function stopSoundCloud() {
   sc.on = false;
   sc.widget?.pause();
 }
-$('scForm').onsubmit = e => {
-  e.preventDefault();
+// drop short share links saved by the earlier version, the player can't open them
+artists = artists.filter(a => !a.url.startsWith('https://on.soundcloud.com/'));
+
+function addSoundCloud(link) {
   let u;
-  try { u = new URL($('scLink').value.trim().replace(/^(?!https?:)/, 'https://')); } catch { u = null; }
-  if (!u || !/(^|\.)soundcloud\.com$/.test(u.hostname) || u.pathname === '/') return toast('Paste a soundcloud.com link');
-  const url = u.origin + u.pathname;
+  try { u = new URL(link); } catch { u = null; }
+  if (!u || !/^((www|m)\.)?soundcloud\.com$/.test(u.hostname) || u.pathname === '/') return toast("That isn't a SoundCloud link");
+  const url = 'https://soundcloud.com' + u.pathname.replace(/\/$/, '');
   if (!artists.some(a => a.url === url)) {
-    artists.push({ name: u.pathname.split('/').filter(Boolean).at(-1).replace(/[-_]+/g, ' '), url });
+    artists.push({ name: url.split('/').at(-1).replace(/[-_]+/g, ' '), url });
     save('artists', artists);
     renderArtists();
   }
-  $('scLink').value = '';
   openSoundCloud(url);
+}
+// the Android app calls this with the full address behind a short link
+window.gurtifyResolved = url => url ? addSoundCloud(url) : toast("Couldn't open that short link");
+
+$('scForm').onsubmit = e => {
+  e.preventDefault();
+  // share text can have words around the link, so pick the link out
+  const found = $('scLink').value.match(/(https?:\/\/)?([a-z]+\.)?soundcloud\.com\/[^\s]+/i);
+  if (!found) return toast('Paste a SoundCloud link');
+  const link = found[0].replace(/^(https?:\/\/)?/i, 'https://');
+  $('scLink').value = '';
+  if (!/\/\/on\.soundcloud\.com\//i.test(link)) return addSoundCloud(link);
+  if (window.Android?.resolve) { toast('Opening link…'); window.Android.resolve(link); }
+  else toast('Short link: open it in your browser, then paste the full address');
 };
 
 function showTrack(t) {

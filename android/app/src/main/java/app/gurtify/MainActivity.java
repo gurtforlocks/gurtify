@@ -106,7 +106,37 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    // follows a SoundCloud share link to the page it points at
+    private static String expand(String link) {
+        try {
+            for (int hop = 0; hop < 5; hop++) {
+                java.net.URL url = new java.net.URL(link);
+                if (!url.getProtocol().equals("https")) return "";
+                if (!url.getHost().equalsIgnoreCase("on.soundcloud.com")) return link;
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) url.openConnection();
+                c.setInstanceFollowRedirects(false);
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(8000);
+                String to = c.getHeaderField("Location");
+                c.disconnect();
+                if (to == null) return "";
+                link = new java.net.URL(url, to).toString();
+            }
+        } catch (IOException ignored) { }
+        return "";
+    }
+
     private class Bridge {
+        @JavascriptInterface
+        public void resolve(String link) {
+            new Thread(() -> {
+                String full = expand(link);
+                runOnUiThread(() -> {
+                    if (web != null) web.evaluateJavascript("gurtifyResolved(" + org.json.JSONObject.quote(full) + ")", null);
+                });
+            }).start();
+        }
+
         @JavascriptInterface
         public void update(String title, String artist, String art, double duration, double position, boolean playing) {
             runOnUiThread(() -> {
