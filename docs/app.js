@@ -115,7 +115,7 @@ async function resolve(t) {
   return t;
 }
 
-function playList(list, i) { queue = list.slice(); index = i; start(); }
+function playList(list, i) { stopSoundCloud(); queue = list.slice(); index = i; start(); }
 
 async function start(skipped = 0) {
   const token = ++playToken;
@@ -144,12 +144,106 @@ async function start(skipped = 0) {
   if (queue[index + 1]) resolve(queue[index + 1]).catch(() => {});
 }
 
-function next() { if (index < queue.length - 1) { index++; start(); } }
+function next() { if (sc.on) return sc.widget.next(); if (index < queue.length - 1) { index++; start(); } }
 function prev() {
+  if (sc.on) return sc.widget.prev();
   if (audio.currentTime > 3 || index <= 0) audio.currentTime = 0;
   else { index--; start(); }
 }
-function toggle() { if (audio.src) audio.paused ? audio.play() : audio.pause(); }
+const play = () => { sc.on ? sc.widget.play() : audio.play(); };
+const pause = () => { sc.on ? sc.widget.pause() : audio.pause(); };
+const seekTo = s => { if (sc.on) sc.widget.seekTo(s * 1000); else audio.currentTime = s; };
+function toggle() {
+  if (sc.on) sc.widget.toggle();
+  else if (audio.src) audio.paused ? audio.play() : audio.pause();
+}
+// what is playing right now, from either player
+function nowPlaying() {
+  if (sc.on) return sc.track && { t: sc.track, position: sc.position, duration: sc.track.duration, playing: sc.playing };
+  const t = queue[index];
+  return t && { t, position: audio.currentTime || 0, duration: isFinite(audio.duration) ? audio.duration : t.duration || 0, playing: !audio.paused && !audio.ended };
+}
+
+// ---------- SoundCloud (its own official player) ----------
+const sc = { on: false, widget: null, track: null, position: 0, playing: false };
+const defaultArtists = [
+  { name: 'YoungBoy', url: 'https://soundcloud.com/nba-youngboy' },
+  { name: 'Quando Rondo', url: 'https://soundcloud.com/quandorondo' }
+];
+let artists = load('artists', defaultArtists);
+
+function renderArtists() {
+  $('artists').replaceChildren(...artists.map(a => el('button', { className: 'btn ghost', textContent: a.name, onclick: () => openSoundCloud(a.url) })));
+}
+function setPlayIcon(playing) {
+  $('playIcon').setAttribute('d', playing ? 'M7 5h4v14H7zM13 5h4v14h-4z' : 'M8 5l11 7-11 7z');
+}
+function scChanged(playing) {
+  if (!sc.on) return;
+  sc.playing = playing;
+  setPlayIcon(playing);
+  nativeState();
+  presence();
+}
+function scTrack() {
+  sc.widget.getCurrentSound(s => {
+    if (!sc.on || !s) return;
+    sc.track = {
+      key: 'sc:' + s.id, title: s.title || 'SoundCloud', artist: s.user?.username || 'SoundCloud',
+      art: (s.artwork_url || s.user?.avatar_url || '').replace('-large', '-t500x500'), duration: (s.duration || 0) / 1000
+    };
+    showTrack(sc.track);
+    nativeState();
+    presence();
+  });
+}
+function openSoundCloud(url) {
+  if (!window.SC) return toast("SoundCloud didn't load. Check your internet.");
+  playToken++;
+  audio.pause();
+  Object.assign(sc, { on: true, track: null, position: 0, playing: false });
+  $('sc').hidden = false;
+  if (sc.widget) {
+    sc.widget.load(url, { auto_play: true, callback: scTrack });
+    return;
+  }
+  $('sc').src = 'https://w.soundcloud.com/player/?' + new URLSearchParams({ url, auto_play: 'true', color: '22c55e' });
+  const w = sc.widget = SC.Widget($('sc'));
+  const E = SC.Widget.Events;
+  w.bind(E.READY, scTrack);
+  w.bind(E.PLAY, () => { if (!sc.on) return w.pause(); scTrack(); scChanged(true); });
+  w.bind(E.PAUSE, () => scChanged(false));
+  w.bind(E.FINISH, () => scChanged(false));
+  w.bind(E.SEEK, e => { sc.position = e.currentPosition / 1000; scChanged(sc.playing); });
+  w.bind(E.PLAY_PROGRESS, e => {
+    if (!sc.on) return;
+    const at = e.currentPosition / 1000, d = at - sc.position, length = sc.track?.duration || 0;
+    sc.position = at;
+    if (d > 0 && d < 2) addListened(d);
+    $('now').textContent = fmt(at);
+    $('left').textContent = '-' + fmt(length - at);
+    if (!seeking && length) $('seek').value = at / length * 1000;
+  });
+}
+function stopSoundCloud() {
+  if (!sc.on) return;
+  sc.on = false;
+  sc.widget?.pause();
+}
+$('scForm').onsubmit = e => {
+  e.preventDefault();
+  let u;
+  try { u = new URL($('scLink').value.trim().replace(/^(?!https?:)/, 'https://')); } catch { u = null; }
+  if (!u || !/(^|\.)soundcloud\.com$/.test(u.hostname) || u.pathname === '/') return toast('Paste a soundcloud.com link');
+  const url = u.origin + u.pathname;
+  if (!artists.some(a => a.url === url)) {
+    artists.push({ name: u.pathname.split('/').filter(Boolean).at(-1).replace(/[-_]+/g, ' '), url });
+    save('artists', artists);
+    renderArtists();
+  }
+  $('scLink').value = '';
+  openSoundCloud(url);
+};
 
 function showTrack(t) {
   $('player').hidden = false;
@@ -169,23 +263,22 @@ function showTrack(t) {
 // ---------- lock screen ----------
 // In the Android app the phone's controls are drawn natively.
 function nativeState() {
-  const t = queue[index];
-  if (!window.Android || !t) return;
-  const duration = isFinite(audio.duration) ? audio.duration : t.duration || 0;
-  window.Android.update(t.title, t.artist, t.art || '', duration, audio.currentTime || 0, !audio.paused);
+  const n = nowPlaying();
+  if (!window.Android || !n) return;
+  window.Android.update(n.t.title, n.t.artist, n.t.art || '', n.duration, n.position, n.playing);
 }
 window.gurtifyControl = (action, seconds) => {
-  if (action === 'play') audio.play();
-  else if (action === 'pause') audio.pause();
+  if (action === 'play') play();
+  else if (action === 'pause') pause();
   else if (action === 'next') next();
   else if (action === 'prev') prev();
-  else if (action === 'seek') audio.currentTime = seconds;
+  else if (action === 'seek') seekTo(seconds);
 };
 if ('mediaSession' in navigator) {
   const actions = {
-    play: () => audio.play(), pause: () => audio.pause(),
+    play, pause,
     previoustrack: prev, nexttrack: next,
-    seekto: d => { audio.currentTime = d.seekTime; }
+    seekto: d => seekTo(d.seekTime)
   };
   for (const [name, fn] of Object.entries(actions)) {
     try { navigator.mediaSession.setActionHandler(name, fn); } catch { /* not supported here */ }
@@ -205,8 +298,12 @@ let lastTick = 0;
 function count() {
   const now = audio.currentTime, d = now - lastTick;
   lastTick = now;
+  if (!audio.paused && !audio.seeking && d > 0 && d < 2) addListened(d);
+}
+function addListened(seconds) {
   if (listened.day !== today()) { listened.day = today(); listened.today = 0; }
-  if (!audio.paused && !audio.seeking && d > 0 && d < 2) { listened.total += d; listened.today += d; }
+  listened.total += seconds;
+  listened.today += seconds;
 }
 function stats() {
   $('stats').textContent = `Today: ${Math.floor(listened.today / 60)} min. All time: ${Math.floor(listened.total / 60)} min.`;
@@ -224,16 +321,16 @@ function presence(delay = 600) {
 }
 async function sendPresence() {
   if (window.Android) return;
-  const t = queue[index];
-  const on = load('rpcOn', false) && load('discordId', '') && t && !audio.paused && !audio.ended;
+  const n = nowPlaying(), t = n?.t;
+  const on = load('rpcOn', false) && load('discordId', '') && n?.playing;
   const body = !on ? { clear: true } : {
     clientId: load('discordId', ''),
     type: Number(load('rpcType', '2')),
     name: load('rpcName', '') || 'Gurtify',
     title: t.title, artist: t.artist, album: t.album || '',
     art: t.art?.startsWith('https://') ? t.art : '',
-    position: audio.currentTime,
-    duration: isFinite(audio.duration) ? audio.duration : t.duration || 0,
+    position: n.position,
+    duration: n.duration,
     minutes: load('rpcMins', false) ? Math.floor(listened.today / 60) : null
   };
   try {
@@ -247,6 +344,7 @@ async function sendPresence() {
 
 // ---------- audio events ----------
 function playingState() {
+  if (sc.on) return;
   const playing = !audio.paused;
   $('playIcon').setAttribute('d', playing ? 'M7 5h4v14H7zM13 5h4v14h-4z' : 'M8 5l11 7-11 7z');
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
@@ -258,17 +356,22 @@ audio.onplaying = audio.onpause = audio.onseeked = audio.ondurationchange = play
 audio.onended = () => { index < queue.length - 1 ? next() : playingState(); };
 audio.onerror = () => { if (audio.getAttribute('src')) toast("That song wouldn't load"); };
 audio.ontimeupdate = () => {
+  if (sc.on) return;
   count();
   $('now').textContent = fmt(audio.currentTime);
   $('left').textContent = '-' + fmt(audio.duration - audio.currentTime || 0);
   if (!seeking) $('seek').value = audio.duration ? audio.currentTime / audio.duration * 1000 : 0;
 };
 setInterval(() => { save('listened', listened); stats(); }, 5000);
-setInterval(() => { if (!audio.paused) sendPresence(); }, 30000);
+setInterval(() => { if (nowPlaying()?.playing) sendPresence(); }, 30000);
 
 let seeking = false;
 $('seek').oninput = () => { seeking = true; };
-$('seek').onchange = () => { if (audio.duration) audio.currentTime = $('seek').value / 1000 * audio.duration; seeking = false; };
+$('seek').onchange = () => {
+  const length = nowPlaying()?.duration;
+  if (length) seekTo($('seek').value / 1000 * length);
+  seeking = false;
+};
 $('play').onclick = toggle;
 $('next').onclick = next;
 $('prev').onclick = prev;
@@ -469,5 +572,6 @@ if ('serviceWorker' in navigator && !window.Android) navigator.serviceWorker.reg
 preview();
 stats();
 renderAlbums();
+renderArtists();
 loadFiles().then(finishSpotify);
 search('');

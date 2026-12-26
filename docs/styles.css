@@ -41,5 +41,8 @@ nav button.on{color:var(--accent)}
 #play{background:var(--accent)}#play svg{fill:#04150a}
 .seek{grid-column:1/-1;display:flex;align-items:center;gap:8px;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
 .seek input{flex:1;accent-color:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.chips .btn{margin:0}
+#sc{width:100%;height:360px;border:0;border-radius:12px;margin-top:8px}
 #toast{position:fixed;left:16px;right:16px;bottom:200px;margin:auto;max-width:420px;background:#2f3237;padding:11px 14px;border-radius:12px;text-align:center;opacity:0;pointer-events:none;transition:.25s;z-index:5}
 #toast.show{opacity:1}

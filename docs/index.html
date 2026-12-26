@@ -18,6 +18,10 @@
 <main>
   <section id="home" class="view">
     <form id="searchForm"><input id="q" type="search" placeholder="Search songs and artists" autocomplete="off"></form>
+    <h2>Artists on SoundCloud</h2>
+    <div id="artists" class="chips"></div>
+    <form id="scForm"><input id="scLink" placeholder="Paste any SoundCloud artist, album or song link" autocomplete="off"><button class="btn">Add</button></form>
+    <iframe id="sc" title="SoundCloud player" allow="autoplay; encrypted-media" hidden></iframe>
     <h2 id="homeTitle">Trending on Audius</h2>
     <ul id="results" class="list"></ul>
   </section>
@@ -98,6 +102,7 @@
 </nav>
 
 <audio id="audio" preload="auto"></audio>
+<script src="https://w.soundcloud.com/player/api.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
